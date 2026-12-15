@@ -4,6 +4,12 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.1] - 2026-12-15
+
+### Corrigido
+- Submódulo `modules/architect`: corrigido o caminho do widget Elementor em `vettryx-wp-architect.php` para `includes/integrations/elementor-gallery-widget.php` com proteção `file_exists()` para evitar erro fatal caso o arquivo esteja ausente.
+- Reforçada a validação defensiva (`is_string`, `file_exists` e `is_readable`) em `Vettryx_WP_Core::load_active_modules()` antes de carregar módulos ativos.
+
 ## [3.3.0] - 2026-12-15
 
 ### Adicionado
