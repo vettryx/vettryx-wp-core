@@ -4,6 +4,21 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.0] - 2026-12-15
+
+### Adicionado
+- Updater nativo WordPress em `includes/class-hub-updater.php` (`Vettryx_Hub_Updater`) integrado diretamente à API v1 da **VETTRYX Hub**:
+  - Consulta autenticada em `GET /api/v1/releases/check/` com cache de 3 horas (`vettryx_hub_update_check_{slug}`) e metadados em `vettryx_hub_release_meta_{slug}` (12 horas).
+  - Modal nativo de detalhes da release via `plugins_api` com changelog formatado de forma segura.
+  - Download autenticado via `upgrader_pre_download` com validação criptográfica **SHA-256** (`X-Package-SHA256` + metadados + `hash_file('sha256')`), bloqueio imediato e telemetria `ERR` em caso de ausência, inconsistência ou divergência de assinatura.
+  - Normalização automática do diretório extraído via `upgrader_source_selection`.
+- Helper público `vettryx_wp_register_addon(string $plugin_file, string $module_slug, string $channel = 'stable'): void` em `includes/sdk-helpers.php` para plugins filhos standalone.
+- Card **Updater OTA (SHA-256 Ativo)** na aba Licença com status de atualização pendente e botão **Verificar Atualizações Agora** conectado ao AJAX `vettryx_check_updates`.
+
+### Alterado
+- Removida a dependência do *Plugin Update Checker* (`vendor/plugin-update-checker`) e do endpoint legado `https://api.vettryx.com.br/` em `vettryx-wp-core.php`.
+- `ajax_check_updates()` atualizado para usar `Vettryx_Hub_Updater::force_check()` retornando status detalhado em JSON (`update_available`, `latest_version`, `message`).
+
 ## [3.2.0] - 2026-12-15
 
 ### Adicionado
