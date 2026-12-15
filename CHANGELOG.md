@@ -4,6 +4,11 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.2] - 2026-12-15
+
+### Corrigido
+- Submódulo `modules/architect`: adiado o carregamento e registro do widget `elementor-gallery-widget.php` para dentro do hook `elementor/widgets/register` com verificação `class_exists('\Elementor\Widget_Base')` e guarda de segurança no topo do arquivo, eliminando o erro fatal `Class "Elementor\Widget_Base" not found` durante `plugins_loaded`.
+
 ## [3.3.1] - 2026-12-15
 
 ### Corrigido
