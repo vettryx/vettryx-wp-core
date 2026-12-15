@@ -59,3 +59,22 @@ if ( ! function_exists( 'vettryx_wp_telemetry' ) ) {
         return vettryx_wp_core()->get_telemetry()->send( $message, $level, $module_slug, $context );
     }
 }
+
+if ( ! function_exists( 'vettryx_wp_register_addon' ) ) {
+    /**
+     * Registra um plugin filho standalone no updater nativo da VETTRYX Hub (com verificação SHA-256).
+     *
+     * @param string $plugin_file Caminho absoluto (__FILE__) do arquivo principal do addon.
+     * @param string $module_slug Slug do módulo cadastrado na VETTRYX Hub.
+     * @param string $channel     Canal de release (padrão: 'stable').
+     * @return void
+     */
+    function vettryx_wp_register_addon( string $plugin_file, string $module_slug, string $channel = 'stable' ): void {
+        $headers = file_exists( $plugin_file )
+            ? get_file_data( $plugin_file, [ 'Version' => 'Version' ] )
+            : [];
+        $version = ! empty( $headers['Version'] ) ? (string) $headers['Version'] : '0.0.0';
+
+        vettryx_wp_core()->get_hub_updater()->register_plugin( $plugin_file, $module_slug, $version, $channel );
+    }
+}

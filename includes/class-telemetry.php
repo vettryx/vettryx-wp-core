@@ -48,7 +48,7 @@ class Vettryx_Telemetry {
             return false;
         }
 
-        $allowed_levels = [ 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL' ];
+        $allowed_levels = [ 'DEBUG', 'INFO', 'WARNING', 'ERR', 'ERROR', 'CRITICAL' ];
         $level          = strtoupper( trim( $level ) );
         if ( ! in_array( $level, $allowed_levels, true ) ) {
             $level = 'INFO';
