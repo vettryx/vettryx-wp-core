@@ -1,13 +1,20 @@
 /**
  * Arquivo: assets/js/admin-dashboard.js
- * Descrição: Script para o painel de administração de módulos do VETTRYX WP Core.
+ * Descrição: Script para o painel de administração de módulos, licença e telemetria do VETTRYX WP Core.
  * Autor: VETTRYX Tech
- * Data: 2026-03-14
  */
 
 jQuery(document).ready(function($) {
 
-    // 1. Lógica do Toggle Instantâneo (Rank Math Style)
+    function setStatusLabel($label, isActive) {
+        if (isActive) {
+            $label.text('ATIVO').removeClass('vtx-status-inactive').addClass('vtx-status-active');
+        } else {
+            $label.text('INATIVO').removeClass('vtx-status-active').addClass('vtx-status-inactive');
+        }
+    }
+
+    // 1. Lógica do Toggle Instantâneo
     $('.vtx-module-checkbox').on('change', function() {
         let checkbox = $(this);
         let modulePath = checkbox.data('module');
@@ -15,11 +22,7 @@ jQuery(document).ready(function($) {
         let statusLabel = checkbox.closest('.vtx-card-footer').find('.vtx-status-label');
 
         // Feedback visual imediato
-        if(isActive) {
-            statusLabel.text('ATIVO').css('color', '#00a32a');
-        } else {
-            statusLabel.text('INATIVO').css('color', '#8c8f94');
-        }
+        setStatusLabel(statusLabel, isActive);
 
         // Envia para o banco de dados via AJAX
         $.ajax({
@@ -32,17 +35,19 @@ jQuery(document).ready(function($) {
                 active: isActive
             },
             success: function(response) {
-                if(!response.success) {
-                    let errorMsg = response.data && response.data.message 
-                        ? response.data.message 
+                if (!response.success) {
+                    let errorMsg = response.data && response.data.message
+                        ? response.data.message
                         : 'Erro de permissão ao salvar módulo.';
                     alert(errorMsg);
-                    checkbox.prop('checked', !isActive); // Reverte o visual em caso de erro
+                    checkbox.prop('checked', !isActive);
+                    setStatusLabel(statusLabel, !isActive);
                 }
             },
             error: function() {
                 alert('Erro de conexão ao salvar módulo.');
                 checkbox.prop('checked', !isActive);
+                setStatusLabel(statusLabel, !isActive);
             }
         });
     });
@@ -51,9 +56,8 @@ jQuery(document).ready(function($) {
     $('#vtx-check-updates-btn').on('click', function(e) {
         e.preventDefault();
         let btn = $(this);
-        let originalText = btn.html();
 
-        btn.html('<span class="dashicons dashicons-update" style="margin-top: 3px;"></span> Verificando...').prop('disabled', true);
+        btn.html('<span class="dashicons dashicons-update vtx-btn-icon"></span> Verificando...').prop('disabled', true);
 
         $.ajax({
             url: vtxCore.ajax_url,
@@ -63,15 +67,17 @@ jQuery(document).ready(function($) {
                 nonce: vtxCore.nonce
             },
             success: function(response) {
-                if(response.success) {
-                    btn.html('<span class="dashicons dashicons-yes-alt" style="margin-top: 3px; color: #00a32a;"></span> Verificação Concluída');
-                    // Redireciona para a tela de atualizações do WP após 2 segundos
+                if (response.success) {
+                    btn.html('<span class="dashicons dashicons-yes-alt vtx-btn-icon vtx-icon-success"></span> Verificação Concluída');
                     setTimeout(function() {
                         window.location.href = 'update-core.php';
                     }, 2000);
                 } else {
                     btn.html('Erro ao verificar').prop('disabled', false);
                 }
+            },
+            error: function() {
+                btn.html('Erro de conexão').prop('disabled', false);
             }
         });
     });
@@ -80,9 +86,8 @@ jQuery(document).ready(function($) {
     $('#vtx-sync-license-btn').on('click', function(e) {
         e.preventDefault();
         let btn = $(this);
-        let originalText = btn.html();
 
-        btn.html('<span class="dashicons dashicons-update" style="margin-top: 3px;"></span> Sincronizando...').prop('disabled', true);
+        btn.html('<span class="dashicons dashicons-update vtx-btn-icon"></span> Sincronizando...').prop('disabled', true);
 
         $.ajax({
             url: vtxCore.ajax_url,
@@ -92,20 +97,58 @@ jQuery(document).ready(function($) {
                 nonce: vtxCore.nonce
             },
             success: function(response) {
-                if(response.success) {
-                    btn.html('<span class="dashicons dashicons-yes-alt" style="margin-top: 3px; color: #00a32a;"></span> Sincronizado!');
-                    // Recarrega a página após 2 segundos
+                if (response.success) {
+                    btn.html('<span class="dashicons dashicons-yes-alt vtx-btn-icon vtx-icon-success"></span> Sincronizado!');
                     setTimeout(function() {
                         location.reload();
                     }, 2000);
                 } else {
-                    btn.html('Erro ao sincronizar').prop('disabled', false);
-                    alert('Erro: ' + response.data.message);
+                    btn.html('<span class="dashicons dashicons-update vtx-btn-icon"></span> Sincronizar Agora').prop('disabled', false);
+                    let errMsg = response.data && response.data.message ? response.data.message : 'Erro desconhecido';
+                    alert('Erro: ' + errMsg);
                 }
             },
             error: function() {
-                btn.html('Erro de conexão').prop('disabled', false);
+                btn.html('<span class="dashicons dashicons-update vtx-btn-icon"></span> Sincronizar Agora').prop('disabled', false);
                 alert('Erro de conexão ao sincronizar a licença.');
+            }
+        });
+    });
+
+    // 4. Lógica do Botão de Teste de Telemetria
+    $('#vtx-test-telemetry-btn').on('click', function(e) {
+        e.preventDefault();
+        let btn = $(this);
+        let feedback = $('#vtx-telemetry-feedback');
+        let originalHtml = btn.html();
+
+        feedback.text('').removeClass('is-success is-error');
+        btn.html('<span class="dashicons dashicons-megaphone vtx-btn-icon"></span> Enviando...').prop('disabled', true);
+
+        $.ajax({
+            url: vtxCore.ajax_url,
+            type: 'POST',
+            data: {
+                action: 'vettryx_test_telemetry',
+                nonce: vtxCore.nonce
+            },
+            success: function(response) {
+                btn.html(originalHtml).prop('disabled', false);
+                if (response.success) {
+                    let msg = response.data && response.data.message
+                        ? response.data.message
+                        : 'Evento INFO enviado com sucesso!';
+                    feedback.text(msg).addClass('is-success');
+                } else {
+                    let errMsg = response.data && response.data.message
+                        ? response.data.message
+                        : 'Falha ao enviar evento de telemetria.';
+                    feedback.text(errMsg).addClass('is-error');
+                }
+            },
+            error: function() {
+                btn.html(originalHtml).prop('disabled', false);
+                feedback.text('Erro de conexão ao testar telemetria.').addClass('is-error');
             }
         });
     });

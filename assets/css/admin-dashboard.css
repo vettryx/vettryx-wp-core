@@ -1,8 +1,7 @@
 /**
  * Arquivo: assets/css/admin-dashboard.css
- * Descrição: Estilos para o painel de administração de módulos do VETTRYX WP Core.
+ * Descrição: Estilos para o painel de administração de módulos e licença do VETTRYX WP Core.
  * Autor: VETTRYX Tech
- * Data: 2026-03-14
  */
 
 /* Design System Inspirado no Rank Math / LiteSpeed */
@@ -12,12 +11,13 @@
 }
 
 .vtx-dashboard-header {
-    margin-bottom: 30px;
+    margin-bottom: 24px;
     padding-bottom: 20px;
     border-bottom: 1px solid #ccd0d4;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
 }
 
 .vtx-dashboard-header h1 {
@@ -33,6 +33,39 @@
     font-size: 14px;
 }
 
+.vtx-btn-icon {
+    margin-top: 3px;
+}
+
+/* Abas de Navegação */
+.vtx-tabs {
+    margin-bottom: 20px;
+    border-bottom: 1px solid #ccd0d4;
+    display: flex;
+    gap: 4px;
+}
+
+.vtx-tab {
+    display: inline-block;
+    padding: 10px 20px;
+    text-decoration: none;
+    color: #50575e;
+    font-weight: 500;
+    border-bottom: 3px solid transparent;
+    transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.vtx-tab:hover {
+    color: var(--brand-primary, #023047);
+}
+
+.vtx-tab.active {
+    color: var(--brand-primary, #023047);
+    font-weight: 600;
+    border-bottom-color: var(--brand-primary, #023047);
+}
+
+/* Grid de Módulos */
 .vtx-modules-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -40,7 +73,7 @@
     margin-bottom: 30px;
 }
 
-/* Estilo do Card (Rank Math Vibe) */
+/* Estilo do Card */
 .vtx-module-card {
     background: #ffffff;
     border: 1px solid #c3c4c7;
@@ -98,7 +131,33 @@
     align-items: center;
 }
 
-/* Botão Toggle Switch (Estilo Rank Math / iOS) */
+.vtx-status-label {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vtx-status-badge {
+    font-weight: 600;
+}
+
+.vtx-status-active {
+    color: #00a32a;
+}
+
+.vtx-status-inactive {
+    color: #8c8f94;
+}
+
+.vtx-status-error {
+    color: #d63638;
+}
+
+.vtx-icon-success {
+    color: #00a32a;
+    margin-right: 6px;
+}
+
+/* Botão Toggle Switch */
 .vtx-toggle {
     position: relative;
     display: inline-block;
@@ -120,7 +179,7 @@
     right: 0;
     bottom: 0;
     background-color: #dcdcde;
-    transition: .3s;
+    transition: 0.3s;
     border-radius: 34px;
 }
 
@@ -131,24 +190,24 @@
     width: 18px;
     left: 3px;
     bottom: 3px;
-    background-color: white;
-    transition: .3s;
+    background-color: #ffffff;
+    transition: 0.3s;
     border-radius: 50%;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
-input:checked+.vtx-toggle-slider {
+input:checked + .vtx-toggle-slider {
     background-color: var(--status-success, #39E74F);
 }
 
-input:checked+.vtx-toggle-slider:before {
+input:checked + .vtx-toggle-slider:before {
     transform: translateX(20px);
 }
 
 /* Botão Salvar Principal */
 .vtx-save-btn {
     background: var(--brand-primary, #023047);
-    color: #fff;
+    color: #ffffff;
     border: none;
     padding: 10px 24px;
     font-size: 14px;
@@ -160,4 +219,126 @@ input:checked+.vtx-toggle-slider:before {
 
 .vtx-save-btn:hover {
     opacity: 0.9;
+}
+
+/* Painel de Licença e Telemetria */
+.vtx-license-panel {
+    background: #ffffff;
+    padding: 24px;
+    border-radius: 5px;
+    border: 1px solid #ccd0d4;
+}
+
+.vtx-license-panel h2 {
+    margin-top: 0;
+}
+
+.vtx-license-form {
+    margin-top: 16px;
+}
+
+.vtx-license-input {
+    width: 100%;
+    max-width: 500px;
+    padding: 8px;
+    border: 1px solid #ccd0d4;
+    border-radius: 4px;
+}
+
+.vtx-license-actions {
+    margin-top: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.vtx-license-notice {
+    margin: 16px 0;
+    padding: 12px 16px;
+    border-radius: 4px;
+    border-left: 4px solid #ccd0d4;
+    background: #f6f7f7;
+}
+
+.vtx-license-notice--info {
+    background: #f0f8ff;
+    border-left-color: var(--brand-secondary, #00C2FF);
+}
+
+.vtx-license-notice--warning {
+    background: #fcf9e8;
+    border-left-color: #dba617;
+}
+
+.vtx-telemetry-feedback {
+    margin-top: 12px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.vtx-telemetry-feedback.is-success {
+    color: #00a32a;
+}
+
+.vtx-telemetry-feedback.is-error {
+    color: #d63638;
+}
+
+/* Cards de Informações da Aba Licença */
+.vtx-info-grid {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+}
+
+.vtx-info-card {
+    padding: 16px 20px;
+    background: #f9f9f9;
+    border: 1px solid #ccd0d4;
+    border-radius: 4px;
+}
+
+.vtx-info-card--highlight {
+    background: #f0f8ff;
+    border: 1px solid #d5e8f7;
+    border-left: 4px solid var(--brand-secondary, #00C2FF);
+}
+
+.vtx-info-card--spaced {
+    margin-top: 24px;
+}
+
+.vtx-info-card h3 {
+    margin-top: 0;
+    margin-bottom: 12px;
+    color: var(--brand-primary, #023047);
+}
+
+.vtx-info-card p {
+    margin: 6px 0;
+}
+
+.vtx-info-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.vtx-info-list-item {
+    padding: 8px 0;
+    border-bottom: 1px solid #e4e7eb;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vtx-info-list-item:last-child {
+    border-bottom: none;
+}
+
+.vtx-info-meta {
+    color: #8c8f94;
+    font-size: 12px;
 }
