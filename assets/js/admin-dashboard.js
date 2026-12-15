@@ -52,10 +52,16 @@ jQuery(document).ready(function($) {
         });
     });
 
-    // 2. Lógica do Botão de Atualização
-    $('#vtx-check-updates-btn').on('click', function(e) {
+    // 2. Lógica dos Botões de Verificação de Atualizações (Header e Aba Licença)
+    $('#vtx-check-updates-btn, .vtx-check-updates-trigger').on('click', function(e) {
         e.preventDefault();
         let btn = $(this);
+        let originalHtml = btn.html();
+        let feedback = $('#vtx-update-feedback');
+
+        if (feedback.length) {
+            feedback.text('').removeClass('is-success is-error');
+        }
 
         btn.html('<span class="dashicons dashicons-update vtx-btn-icon"></span> Verificando...').prop('disabled', true);
 
@@ -68,16 +74,44 @@ jQuery(document).ready(function($) {
             },
             success: function(response) {
                 if (response.success) {
-                    btn.html('<span class="dashicons dashicons-yes-alt vtx-btn-icon vtx-icon-success"></span> Verificação Concluída');
-                    setTimeout(function() {
-                        window.location.href = 'update-core.php';
-                    }, 2000);
+                    let data = response.data || {};
+                    let msg = data.message ? data.message : 'Verificação concluída.';
+
+                    if (data.update_available) {
+                        btn.html('<span class="dashicons dashicons-yes-alt vtx-btn-icon vtx-icon-success"></span> Nova versão ' + data.latest_version + '!');
+                        if (feedback.length) {
+                            feedback.text(msg + ' Redirecionando para Atualizações...').addClass('is-success');
+                        }
+                        setTimeout(function() {
+                            window.location.href = 'update-core.php';
+                        }, 2000);
+                    } else {
+                        btn.html(originalHtml).prop('disabled', false);
+                        if (feedback.length) {
+                            feedback.text(msg).addClass('is-success');
+                        } else {
+                            alert(msg);
+                        }
+                    }
                 } else {
-                    btn.html('Erro ao verificar').prop('disabled', false);
+                    let errMsg = response.data && response.data.message
+                        ? response.data.message
+                        : 'Erro ao verificar atualizações.';
+                    btn.html(originalHtml).prop('disabled', false);
+                    if (feedback.length) {
+                        feedback.text(errMsg).addClass('is-error');
+                    } else {
+                        alert(errMsg);
+                    }
                 }
             },
             error: function() {
-                btn.html('Erro de conexão').prop('disabled', false);
+                btn.html(originalHtml).prop('disabled', false);
+                if (feedback.length) {
+                    feedback.text('Erro de conexão ao consultar a VETTRYX Hub.').addClass('is-error');
+                } else {
+                    alert('Erro de conexão ao consultar a VETTRYX Hub.');
+                }
             }
         });
     });

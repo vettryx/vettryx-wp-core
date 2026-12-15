@@ -3,7 +3,7 @@
  * Plugin Name:       VETTRYX WP Core
  * Plugin URI:        https://github.com/vettryx/vettryx-wp-core
  * Description:       Plugin principal da VETTRYX Tech para gerenciar os módulos contratados e garantir a conformidade com a LGPD/GDPR, além de facilitar a manutenção e atualização dos plugins internos.
- * Version:           3.2.0
+ * Version:           3.3.0
  * Requires at least: 6.4
  * Author:            VETTRYX Tech
  * Author URI:        https://vettryx.com.br
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Constantes fundamentais do plugin
 if ( ! defined( 'VETTRYX_WP_CORE_VERSION' ) ) {
-    define( 'VETTRYX_WP_CORE_VERSION', '3.2.0' );
+    define( 'VETTRYX_WP_CORE_VERSION', '3.3.0' );
 }
 
 if ( ! defined( 'VETTRYX_WP_CORE_FILE' ) ) {
@@ -36,6 +36,7 @@ if ( ! defined( 'VETTRYX_WP_CORE_URL' ) ) {
 // Carrega as dependências internas e o SDK público antes dos módulos ativos
 require_once VETTRYX_WP_CORE_PATH . 'includes/class-license-sync.php';
 require_once VETTRYX_WP_CORE_PATH . 'includes/class-telemetry.php';
+require_once VETTRYX_WP_CORE_PATH . 'includes/class-hub-updater.php';
 require_once VETTRYX_WP_CORE_PATH . 'includes/sdk-helpers.php';
 
 // Classe principal do plugin
@@ -52,8 +53,8 @@ class Vettryx_WP_Core {
     private $option_name = 'vettryx_active_modules';
     private $modules_dir;
 
-    // Instância do Plugin Update Checker para atualizações automáticas via API/GitHub
-    private $update_checker;
+    // Instância do Updater nativo integrado à VETTRYX Hub (com verificação SHA-256)
+    private $hub_updater;
 
     // Instância da classe de sincronização de licenças
     private $license_sync;
@@ -88,9 +89,10 @@ class Vettryx_WP_Core {
         // Define o caminho para a pasta de módulos dentro do plugin
         $this->modules_dir = VETTRYX_WP_CORE_PATH . 'modules/';
 
-        // Instancia sincronização de licenças e telemetria
+        // Instancia sincronização de licenças, telemetria e updater nativo da Hub
         $this->license_sync = new Vettryx_License_Sync();
         $this->telemetry    = new Vettryx_Telemetry( $this->license_sync );
+        $this->hub_updater  = new Vettryx_Hub_Updater( $this->license_sync );
 
         // 1. Carrega os módulos ativos quando o plugin é carregado (após enforce_module_permissions em prioridade 5)
         add_action( 'plugins_loaded', [ $this, 'load_active_modules' ], 10 );
@@ -102,17 +104,14 @@ class Vettryx_WP_Core {
         // 3. Registra a conformidade com a WP Consent API (LGPD/GDPR)
         add_action( 'plugins_loaded', [ $this, 'register_consent_api' ] );
 
-        // 4. Inicializa o Plugin Update Checker
-        add_action( 'plugins_loaded', [ $this, 'init_update_checker' ] );
-
-        // 5. Carrega o Design System Global da VETTRYX
+        // 4. Carrega o Design System Global da VETTRYX
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_assets' ] );
 
-        // 6. Rotas AJAX para o painel dinâmico
+        // 5. Rotas AJAX para o painel dinâmico
         add_action( 'wp_ajax_vettryx_toggle_module', [ $this, 'ajax_toggle_module' ] );
         add_action( 'wp_ajax_vettryx_check_updates', [ $this, 'ajax_check_updates' ] );
 
-        // 7. Processa o salvamento da licença
+        // 6. Processa o salvamento da licença
         add_action( 'admin_init', [ $this, 'process_license_save' ] );
     }
 
@@ -128,6 +127,13 @@ class Vettryx_WP_Core {
      */
     public function get_telemetry(): Vettryx_Telemetry {
         return $this->telemetry;
+    }
+
+    /**
+     * Retorna a instância do Updater nativo da Hub (usado pelo SDK)
+     */
+    public function get_hub_updater(): Vettryx_Hub_Updater {
+        return $this->hub_updater;
     }
 
     /**
@@ -167,35 +173,6 @@ class Vettryx_WP_Core {
                 'nonce'    => wp_create_nonce( 'vettryx_admin_nonce' ),
             ] );
         }
-    }
-
-    /**
-     * Inicializa o Plugin Update Checker via API Proprietária da VETTRYX
-     */
-    public function init_update_checker() {
-        $puc_file = VETTRYX_WP_CORE_PATH . 'vendor/plugin-update-checker/plugin-update-checker.php';
-
-        if ( ! file_exists( $puc_file ) ) {
-            return;
-        }
-
-        require_once $puc_file;
-
-        // Aponta para o servidor proxy da VETTRYX em vez do GitHub direto
-        $this->update_checker = \YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
-            'https://api.vettryx.com.br/?action=get_metadata&slug=vettryx-wp-core',
-            VETTRYX_WP_CORE_FILE,
-            'vettryx-wp-core'
-        );
-
-        // Mantém os ícones personalizados na tela de atualização do WordPress
-        $this->update_checker->addResultFilter( function ( $info ) {
-            $info->icons = [
-                '1x' => VETTRYX_WP_CORE_URL . 'assets/icon-128x128.png',
-                '2x' => VETTRYX_WP_CORE_URL . 'assets/icon-256x256.png',
-            ];
-            return $info;
-        } );
     }
 
     /**
@@ -335,19 +312,20 @@ class Vettryx_WP_Core {
     }
 
     /**
-     * AJAX: Força a verificação de atualizações
+     * AJAX: Força a verificação de atualizações diretamente na VETTRYX Hub
      */
     public function ajax_check_updates() {
         check_ajax_referer( 'vettryx_admin_nonce', 'nonce' );
         if ( ! current_user_can( 'manage_options' ) ) {
-            wp_send_json_error();
+            wp_send_json_error( [ 'message' => 'Permissão negada.' ] );
         }
 
-        if ( $this->update_checker ) {
-            $this->update_checker->checkForUpdates();
-            wp_send_json_success();
+        $result = $this->hub_updater->force_check();
+        if ( empty( $result['success'] ) ) {
+            wp_send_json_error( $result );
         }
-        wp_send_json_error();
+
+        wp_send_json_success( $result );
     }
 
     /**
@@ -448,6 +426,7 @@ class Vettryx_WP_Core {
         $last_sync_ts      = $this->license_sync->get_last_sync_timestamp();
         $last_heartbeat    = $this->license_sync->get_last_heartbeat();
         $in_grace_period   = $this->license_sync->is_within_grace_period();
+        $pending_release   = $this->hub_updater->get_core_pending_release();
 
         $status_raw   = is_array( $license_status ) && isset( $license_status['status'] ) ? (string) $license_status['status'] : '';
         $status_class = strtolower( $status_raw ) === 'active' ? 'vtx-status-active' : 'vtx-status-error';
@@ -567,6 +546,29 @@ class Vettryx_WP_Core {
                     <?php else : ?>
                         <p><strong>Último Heartbeat:</strong> <span class="vtx-info-meta">Ainda não enviado</span></p>
                     <?php endif; ?>
+                </div>
+
+                <div class="vtx-info-card">
+                    <h3>Updater OTA (SHA-256 Ativo)</h3>
+                    <p>
+                        <strong>Verificação Criptográfica:</strong>
+                        <span class="vtx-status-active vtx-status-badge">SHA-256 ATIVO</span>
+                    </p>
+                    <p><strong>Versão Instalada:</strong> <code><?php echo esc_html( VETTRYX_WP_CORE_VERSION ); ?></code></p>
+                    <?php if ( ! empty( $pending_release ) ) : ?>
+                        <div class="vtx-license-notice vtx-license-notice--info">
+                            <strong>Nova release disponível:</strong> versão <code><?php echo esc_html( $pending_release['latest_version'] ); ?></code> publicada na VETTRYX Hub.
+                            <a href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>">Atualizar agora</a>
+                        </div>
+                    <?php else : ?>
+                        <p><strong>Status:</strong> <span class="vtx-info-meta">Nenhuma atualização pendente em cache.</span></p>
+                    <?php endif; ?>
+                    <p class="vtx-license-actions">
+                        <button type="button" id="vtx-check-updates-license-btn" class="button button-secondary vtx-check-updates-trigger">
+                            <span class="dashicons dashicons-update vtx-btn-icon"></span> Verificar Atualizações Agora
+                        </button>
+                    </p>
+                    <div id="vtx-update-feedback" class="vtx-telemetry-feedback" aria-live="polite"></div>
                 </div>
             </div>
 
