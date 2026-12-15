@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write 
+      contents: write
 
     steps:
       - name: Checkout do código
@@ -31,25 +31,51 @@ jobs:
           git commit -am "chore: atualizando módulos via automação [skip ci]" || echo "Nenhuma mudança nos módulos"
           git push || echo "Nada para fazer push"
 
-      - name: Extrai a versão do plugin
+      - name: Extrai a versão e metadados do plugin
         id: extract_version
         run: |
           # Extrai a versão do plugin a partir do arquivo principal do plugin
           VERSION=$(grep -i "Version:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs)
           echo "PLUGIN_VERSION=$VERSION" >> $GITHUB_ENV
 
+          # Extrai Requires at least (fallback 6.4)
+          MIN_WP=$(grep -i "Requires at least:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs || true)
+          if [ -z "$MIN_WP" ]; then
+            MIN_WP="6.4"
+          fi
+          echo "MIN_WP_VERSION=$MIN_WP" >> $GITHUB_ENV
+
+          # Extrai as notas da versão correspondente no CHANGELOG.md
+          NOTES=""
+          if [ -f "CHANGELOG.md" ]; then
+            NOTES=$(awk -v ver="$VERSION" '
+              $0 ~ "^## \\[" ver "\\]" { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md | sed '/./,$!d')
+          fi
+          if [ -z "$NOTES" ]; then
+            NOTES="Release v${VERSION} do VETTRYX WP Core."
+          fi
+
+          {
+            echo "RELEASE_NOTES<<EOF"
+            echo "$NOTES"
+            echo "EOF"
+          } >> $GITHUB_ENV
+
       - name: Prepara o Plugin para Release
         run: |
           # 1. Cria a pasta exigida pelo WordPress
           mkdir vettryx-wp-core
-          
+
           # 2. Copia os arquivos necessários para dentro da pasta (mantendo a estrutura)
           cp vettryx-wp-core.php vettryx-wp-core/
           [ -d "assets" ] && cp -r assets/ vettryx-wp-core/
           [ -d "includes" ] && cp -r includes/ vettryx-wp-core/
           [ -d "modules" ] && cp -r modules/ vettryx-wp-core/
           [ -d "vendor" ] && cp -r vendor/ vettryx-wp-core/
-          
+
           # 3. Cria o arquivo ZIP do plugin
           zip -r vettryx-wp-core.zip vettryx-wp-core/
 
@@ -59,3 +85,19 @@ jobs:
           files: vettryx-wp-core.zip
           tag_name: "v${{ env.PLUGIN_VERSION }}"
           name: "VETTRYX WP Core - v${{ env.PLUGIN_VERSION }}"
+
+      - name: Publica a Release na VETTRYX Hub
+        if: ${{ secrets.VETTRYX_HUB_URL != '' && secrets.VETTRYX_CI_PUBLISH_TOKEN != '' }}
+        env:
+          VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
+          VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
+        run: |
+          curl -f -sS -X POST "${VETTRYX_HUB_URL%/}/api/v1/releases/publish/" \
+            -H "Authorization: Bearer ${VETTRYX_CI_PUBLISH_TOKEN}" \
+            -F "module_slug=vettryx-wp-core" \
+            -F "version=${PLUGIN_VERSION}" \
+            -F "channel=stable" \
+            -F "min_platform_version=${MIN_WP_VERSION}" \
+            -F "changelog=${RELEASE_NOTES}" \
+            -F "overwrite=true" \
+            -F "package_file=@vettryx-wp-core.zip"
