@@ -87,7 +87,7 @@ jobs:
           name: "VETTRYX WP Core - v${{ env.PLUGIN_VERSION }}"
 
       - name: Publica a Release na VETTRYX Hub
-        if: ${{ secrets.VETTRYX_HUB_URL != '' && secrets.VETTRYX_CI_PUBLISH_TOKEN != '' }}
+        if: env.VETTRYX_HUB_URL != '' && env.VETTRYX_CI_PUBLISH_TOKEN != ''
         env:
           VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
           VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
