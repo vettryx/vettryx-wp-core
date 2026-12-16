@@ -1,0 +1,12 @@
+{
+  "ignores": [
+    ".venv/**",
+    "venv/**",
+    "node_modules/**",
+    "staticfiles/**",
+    "media/**",
+    "modules/**",
+    "assets/vettryx-ui-core/**",
+    "vendor/**"
+  ]
+}
