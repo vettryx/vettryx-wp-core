@@ -23,6 +23,9 @@ jobs:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Validar formatação Markdown (markdownlint)
+        run: npx --yes markdownlint-cli2 "**/*.md"
+
       - name: Atualiza os submódulos (Módulos do Core)
         run: |
           git submodule update --remote --checkout --force
