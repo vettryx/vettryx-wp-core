@@ -5,3 +5,4 @@ staticfiles/
 media/
 modules/
 assets/vettryx-ui-core/
+vendor/
