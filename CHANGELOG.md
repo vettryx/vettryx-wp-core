@@ -7,17 +7,20 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 ## [3.3.2] - 2026-12-15
 
 ### Corrigido
+
 - Submódulo `modules/architect`: adiado o carregamento e registro do widget `elementor-gallery-widget.php` para dentro do hook `elementor/widgets/register` com verificação `class_exists('\Elementor\Widget_Base')` e guarda de segurança no topo do arquivo, eliminando o erro fatal `Class "Elementor\Widget_Base" not found` durante `plugins_loaded`.
 
 ## [3.3.1] - 2026-12-15
 
 ### Corrigido
+
 - Submódulo `modules/architect`: corrigido o caminho do widget Elementor em `vettryx-wp-architect.php` para `includes/integrations/elementor-gallery-widget.php` com proteção `file_exists()` para evitar erro fatal caso o arquivo esteja ausente.
 - Reforçada a validação defensiva (`is_string`, `file_exists` e `is_readable`) em `Vettryx_WP_Core::load_active_modules()` antes de carregar módulos ativos.
 
 ## [3.3.0] - 2026-12-15
 
 ### Adicionado
+
 - Updater nativo WordPress em `includes/class-hub-updater.php` (`Vettryx_Hub_Updater`) integrado diretamente à API v1 da **VETTRYX Hub**:
   - Consulta autenticada em `GET /api/v1/releases/check/` com cache de 3 horas (`vettryx_hub_update_check_{slug}`) e metadados em `vettryx_hub_release_meta_{slug}` (12 horas).
   - Modal nativo de detalhes da release via `plugins_api` com changelog formatado de forma segura.
@@ -27,12 +30,14 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 - Card **Updater OTA (SHA-256 Ativo)** na aba Licença com status de atualização pendente e botão **Verificar Atualizações Agora** conectado ao AJAX `vettryx_check_updates`.
 
 ### Alterado
+
 - Removida a dependência do *Plugin Update Checker* (`vendor/plugin-update-checker`) e do endpoint legado `https://api.vettryx.com.br/` em `vettryx-wp-core.php`.
 - `ajax_check_updates()` atualizado para usar `Vettryx_Hub_Updater::force_check()` retornando status detalhado em JSON (`update_available`, `latest_version`, `message`).
 
 ## [3.2.0] - 2026-12-15
 
 ### Adicionado
+
 - Constantes globais do plugin em `vettryx-wp-core.php`: `VETTRYX_WP_CORE_VERSION`, `VETTRYX_WP_CORE_FILE`, `VETTRYX_WP_CORE_PATH` e `VETTRYX_WP_CORE_URL`.
 - Integração completa com a API v1 da **VETTRYX Hub** em `includes/class-license-sync.php`:
   - Suporte às constantes `VETTRYX_HUB_URL` e `VETTRYX_LICENSE_KEY` via `wp-config.php` (com fallback retrocompatível para `wp_options`).
@@ -45,15 +50,18 @@ O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.
 - Publicação automática da release na VETTRYX Hub via `.github/workflows/build-release.yml`.
 
 ### Alterado
+
 - `User-Agent` das requisições HTTP atualizado para `VETTRYX-WP-Core/<versão>; <home_url>`.
 - Normalização unificada de slugs de módulos em `Vettryx_License_Sync`, aceitando slugs curtos (`essential-seo`) e prefixados (`vettryx-wp-essential-seo`).
 - Todos os estilos inline do painel administrativo extraídos para classes semânticas em `assets/css/admin-dashboard.css`.
 - `README.md` atualizado para listar todos os 10 módulos gerenciados pelo Core.
 
 ### Corrigido
+
 - Caminho do arquivo de variáveis do Design System em `enqueue_admin_assets()` corrigido para `assets/vettryx-ui-core/src/css/base/variables.css`.
 
 ## [3.1.5] - 2026-04-09
 
 ### Alterado
+
 - Versão anterior estável com sincronização inicial de licenças e atualização automática dos submódulos via GitHub Actions.
