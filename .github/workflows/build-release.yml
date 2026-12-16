@@ -62,9 +62,15 @@ jobs:
               return dict(re.findall(r"(?m)^[ \t/*#]*([A-Za-z ]+):[ \t]*(.+?)[ \t]*$", header))
 
           core = headers(Path("vettryx-wp-core.php"))
-          stack = {"WordPress Plugin": core["Version"], "Updater": "VETTRYX Hub Updater"}
+          stack = {
+              "language": f"PHP >= {core['Requires PHP']}" if core.get("Requires PHP") else "PHP",
+              "framework": f"WordPress >= {core['Requires at least']}" if core.get("Requires at least") else "WordPress",
+              "WordPress Plugin": core["Version"],
+              "Updater": "VETTRYX Hub Updater",
+          }
           for name, field in [("PHP", "Requires PHP"), ("WordPress", "Requires at least")]:
-              stack[name] = f">= {core[field]}" if core.get(field) else "Não informado"
+              if core.get(field):
+                  stack[name] = f">= {core[field]}"
 
           modules = configparser.ConfigParser(interpolation=None)
           modules.read(".gitmodules", encoding="utf-8")
@@ -93,6 +99,10 @@ jobs:
               # O checkout remoto recém-atualizado é a referência de versão.
               dependencies.append({"name": name, "current": version, "latest": version, "outdated": False})
 
+          stack["summary"] = (
+              f"Plugin núcleo WordPress v{core['Version']} com {len(dependencies)} submódulo(s) empacotado(s) "
+              "(updater: VETTRYX Hub Updater)."
+          )
           payload = {"module_slug": "vettryx-wp-core", "tech_stack": stack}
           if dependencies:
               payload["dependencies_health"] = dependencies
