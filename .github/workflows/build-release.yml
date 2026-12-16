@@ -34,6 +34,82 @@ jobs:
           git commit -am "chore: atualizando módulos via automação [skip ci]" || echo "Nenhuma mudança nos módulos"
           git push || echo "Nada para fazer push"
 
+      - name: Sincroniza metadados com a VETTRYX Hub
+        env:
+          VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
+          VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
+        shell: python
+        run: |
+          import configparser
+          import json
+          import os
+          import re
+          import tomllib
+          from http.client import HTTPException
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          hub = os.environ["VETTRYX_HUB_URL"].strip().rstrip("/")
+          token = os.environ["VETTRYX_CI_PUBLISH_TOKEN"].strip()
+          if not hub or not token:
+              print("::warning::Sincronização ignorada por falta de URL ou token da Hub.")
+              raise SystemExit(0)
+
+          def headers(path):
+              with path.open(encoding="utf-8-sig", errors="replace") as source:
+                  header = source.read(8192)
+              return dict(re.findall(r"(?m)^[ \t/*#]*([A-Za-z ]+):[ \t]*(.+?)[ \t]*$", header))
+
+          core = headers(Path("vettryx-wp-core.php"))
+          stack = {"WordPress Plugin": core["Version"], "Updater": "VETTRYX Hub Updater"}
+          for name, field in [("PHP", "Requires PHP"), ("WordPress", "Requires at least")]:
+              stack[name] = f">= {core[field]}" if core.get(field) else "Não informado"
+
+          modules = configparser.ConfigParser(interpolation=None)
+          modules.read(".gitmodules", encoding="utf-8")
+          dependencies = []
+          for section in modules.sections():
+              folder = Path(modules[section]["path"])
+              if folder.parent == Path("modules"):
+                  for php in sorted(folder.glob("*.php")):
+                      plugin = headers(php)
+                      if plugin.get("Plugin Name") and plugin.get("Version"):
+                          name, version = plugin["Plugin Name"], plugin["Version"]
+                          break
+                  else:
+                      print(f"::warning::Cabeçalho de plugin ausente ou incompleto em {folder}.")
+                      continue
+              elif folder == Path("assets/vettryx-ui-core"):
+                  try:
+                      project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+                      name, version = folder.name, project["version"]
+                  except (OSError, ValueError, KeyError):
+                      print(f"::warning::Versão indisponível em {folder}/pyproject.toml.")
+                      continue
+              else:
+                  continue
+
+              # O checkout remoto recém-atualizado é a referência de versão.
+              dependencies.append({"name": name, "current": version, "latest": version, "outdated": False})
+
+          payload = {"module_slug": "vettryx-wp-core", "tech_stack": stack}
+          if dependencies:
+              payload["dependencies_health"] = dependencies
+          request = Request(
+              f"{hub}/api/v1/modules/sync-metadata/",
+              method="POST",
+              data=json.dumps(payload).encode(),
+              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": f"VETTRYX-WP-Core-CI/{core['Version']}"},
+          )
+          try:
+              with urlopen(request, timeout=15) as response:
+                  print(f"Metadados enviados à Hub (HTTP {response.status}).")
+          except HTTPError as error:
+              print(f"::warning::A Hub recusou os metadados (HTTP {error.code}).")
+          except (OSError, HTTPException) as error:
+              print(f"::warning::Falha de comunicação com a Hub ({type(error).__name__}).")
+
       - name: Extrai a versão e metadados do plugin
         id: extract_version
         run: |
