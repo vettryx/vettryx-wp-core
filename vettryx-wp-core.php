@@ -145,7 +145,7 @@ class Vettryx_WP_Core {
             // 1. Carrega as variáveis do UI Core (caminho correto no submódulo src/css)
             wp_enqueue_style(
                 'vtx-ui-variables',
-                VETTRYX_WP_CORE_URL . 'assets/vettryx-ui-core/src/css/base/variables.css',
+                VETTRYX_WP_CORE_URL . 'assets/css/vettryx-ui-tokens.css',
                 [],
                 VETTRYX_WP_CORE_VERSION
             );

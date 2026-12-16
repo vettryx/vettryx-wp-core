@@ -1,0 +1,6 @@
+/* UI Core 6b5f0c8: --vtx-deep-blue, --vtx-cyan e --vtx-neon-green. */
+:where(:root) {
+    --brand-primary: #023047;
+    --brand-secondary: #00C2FF;
+    --status-success: #39E74F;
+}

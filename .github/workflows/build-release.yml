@@ -9,10 +9,17 @@ on:
   repository_dispatch:
     types: [update-modules]
   workflow_dispatch:
+    inputs:
+      update_submodules:
+        description: Atualizar submódulos antes da release
+        type: boolean
+        default: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HUB_CONFIGURED: ${{ secrets.VETTRYX_HUB_URL != '' && secrets.VETTRYX_CI_PUBLISH_TOKEN != '' }}
     permissions:
       contents: write
 
@@ -23,18 +30,139 @@ jobs:
           submodules: true
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Atualiza submódulos sob demanda
+        id: update
+        if: github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.update_submodules)
+        run: git submodule update --remote --checkout
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+
+      - name: Valida PHP do Core e dos módulos
+        run: find . \( -name .git -o -path ./assets/vettryx-ui-core \) -prune -o -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
       - name: Validar formatação Markdown (markdownlint)
         run: npx --yes markdownlint-cli2 "**/*.md"
 
-      - name: Atualiza os submódulos (Módulos do Core)
+      - name: Registra revisões validadas
+        if: steps.update.outcome == 'success'
         run: |
-          git submodule update --remote --checkout --force
+          if git diff --quiet --ignore-submodules=none; then
+            exit 0
+          else
+            status=$?
+            [ "$status" -eq 1 ] || exit "$status"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore: atualizando módulos via automação [skip ci]" || echo "Nenhuma mudança nos módulos"
-          git push || echo "Nada para fazer push"
+          git commit -m "chore: atualizando módulos via automação [skip ci]" -- modules assets/vettryx-ui-core
+          git push
+
+      - name: Identifica revisão da release
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Extrai a versão e metadados do plugin
+        id: extract_version
+        run: |
+          # Extrai a versão do plugin a partir do arquivo principal do plugin
+          VERSION=$(grep -i "Version:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs)
+          echo "PLUGIN_VERSION=$VERSION" >> $GITHUB_ENV
+
+          # Extrai Requires at least (fallback 6.4)
+          MIN_WP=$(grep -i "Requires at least:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs || true)
+          if [ -z "$MIN_WP" ]; then
+            MIN_WP="6.4"
+          fi
+          echo "MIN_WP_VERSION=$MIN_WP" >> $GITHUB_ENV
+
+          # Extrai as notas da versão correspondente no CHANGELOG.md
+          NOTES=""
+          if [ -f "CHANGELOG.md" ]; then
+            NOTES=$(awk -v ver="$VERSION" '
+              $0 ~ "^## \\[" ver "\\]" { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md | sed '/./,$!d')
+          fi
+          if [ -z "$NOTES" ]; then
+            NOTES="Release v${VERSION} do VETTRYX WP Core."
+          fi
+
+          {
+            echo "RELEASE_NOTES<<EOF"
+            echo "$NOTES"
+            echo "EOF"
+          } >> $GITHUB_ENV
+
+      - name: Prepara o Plugin para Release
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          from shutil import copy2, make_archive
+
+          stage = Path("vettryx-wp-core")
+          stage.mkdir()
+          copy2("vettryx-wp-core.php", stage)
+          extensions = {".php", ".css", ".js", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".mo"}
+          excluded = {"vettryx-ui-core", "vettryx_ui_showcase", "vendor", "tests", "test", "node_modules", "__pycache__"}
+          for root in ("assets", "includes", "modules"):
+              for folder, dirs, files in os.walk(root):
+                  dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in excluded]
+                  for name in files:
+                      src = Path(folder) / name
+                      if name.startswith(".") or src.is_symlink() or src.suffix.lower() not in extensions:
+                          continue
+                      dest = stage / src
+                      dest.parent.mkdir(parents=True, exist_ok=True)
+                      copy2(src, dest)
+          make_archive(stage.name, "zip", ".", stage.name)
+
+      - name: Verifica conteúdo do ZIP
+        shell: python
+        run: |
+          from pathlib import PurePosixPath
+          from zipfile import ZipFile
+
+          forbidden = {"vendor", "pyproject.toml", "vettryx_ui_showcase", "vettryx-ui-core", "tests", "node_modules", "poetry.lock"}
+          with ZipFile("vettryx-wp-core.zip") as package:
+              for name in package.namelist():
+                  parts = PurePosixPath(name.lower()).parts
+                  if any(p.startswith(".") or p in forbidden for p in parts) or name.lower().endswith((".md", ".py")):
+                      raise SystemExit(f"Entrada proibida no ZIP: {name}")
+              for required in ("vettryx-wp-core.php", "assets/css/vettryx-ui-tokens.css"):
+                  package.getinfo("vettryx-wp-core/" + required)
+
+      - name: Publica a Release no GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          target_commitish: ${{ steps.revision.outputs.sha }}
+          files: vettryx-wp-core.zip
+          tag_name: "v${{ env.PLUGIN_VERSION }}"
+          name: "VETTRYX WP Core - v${{ env.PLUGIN_VERSION }}"
+
+      - name: Publica a Release na VETTRYX Hub
+        id: publish_hub
+        if: env.HUB_CONFIGURED == 'true'
+        env:
+          VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
+          VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
+        run: |
+          curl -f -sS -X POST "${VETTRYX_HUB_URL%/}/api/v1/releases/publish/" \
+            -H "Authorization: Bearer ${VETTRYX_CI_PUBLISH_TOKEN}" \
+            -F "module_slug=vettryx-wp-core" \
+            -F "version=${PLUGIN_VERSION}" \
+            -F "channel=stable" \
+            -F "min_platform_version=${MIN_WP_VERSION}" \
+            -F "changelog=${RELEASE_NOTES}" \
+            -F "overwrite=true" \
+            -F "package_file=@vettryx-wp-core.zip"
 
       - name: Sincroniza metadados com a VETTRYX Hub
+        if: success() && steps.publish_hub.outcome == 'success'
         env:
           VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
           VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
@@ -96,11 +224,10 @@ jobs:
               else:
                   continue
 
-              # O checkout remoto recém-atualizado é a referência de versão.
               dependencies.append({"name": name, "current": version, "latest": version, "outdated": False})
 
           stack["summary"] = (
-              f"Plugin núcleo WordPress v{core['Version']} com {len(dependencies)} submódulo(s) empacotado(s) "
+              f"Plugin núcleo WordPress v{core['Version']} com {len(dependencies)} submódulo(s) registrado(s) "
               "(updater: VETTRYX Hub Updater)."
           )
           payload = {"module_slug": "vettryx-wp-core", "tech_stack": stack}
@@ -119,74 +246,3 @@ jobs:
               print(f"::warning::A Hub recusou os metadados (HTTP {error.code}).")
           except (OSError, HTTPException) as error:
               print(f"::warning::Falha de comunicação com a Hub ({type(error).__name__}).")
-
-      - name: Extrai a versão e metadados do plugin
-        id: extract_version
-        run: |
-          # Extrai a versão do plugin a partir do arquivo principal do plugin
-          VERSION=$(grep -i "Version:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs)
-          echo "PLUGIN_VERSION=$VERSION" >> $GITHUB_ENV
-
-          # Extrai Requires at least (fallback 6.4)
-          MIN_WP=$(grep -i "Requires at least:" vettryx-wp-core.php | head -n 1 | awk -F':' '{print $2}' | xargs || true)
-          if [ -z "$MIN_WP" ]; then
-            MIN_WP="6.4"
-          fi
-          echo "MIN_WP_VERSION=$MIN_WP" >> $GITHUB_ENV
-
-          # Extrai as notas da versão correspondente no CHANGELOG.md
-          NOTES=""
-          if [ -f "CHANGELOG.md" ]; then
-            NOTES=$(awk -v ver="$VERSION" '
-              $0 ~ "^## \\[" ver "\\]" { found=1; next }
-              found && /^## \[/ { exit }
-              found { print }
-            ' CHANGELOG.md | sed '/./,$!d')
-          fi
-          if [ -z "$NOTES" ]; then
-            NOTES="Release v${VERSION} do VETTRYX WP Core."
-          fi
-
-          {
-            echo "RELEASE_NOTES<<EOF"
-            echo "$NOTES"
-            echo "EOF"
-          } >> $GITHUB_ENV
-
-      - name: Prepara o Plugin para Release
-        run: |
-          # 1. Cria a pasta exigida pelo WordPress
-          mkdir vettryx-wp-core
-
-          # 2. Copia os arquivos necessários para dentro da pasta (mantendo a estrutura)
-          cp vettryx-wp-core.php vettryx-wp-core/
-          [ -d "assets" ] && cp -r assets/ vettryx-wp-core/
-          [ -d "includes" ] && cp -r includes/ vettryx-wp-core/
-          [ -d "modules" ] && cp -r modules/ vettryx-wp-core/
-          [ -d "vendor" ] && cp -r vendor/ vettryx-wp-core/
-
-          # 3. Cria o arquivo ZIP do plugin
-          zip -r vettryx-wp-core.zip vettryx-wp-core/
-
-      - name: Publica a Release no GitHub
-        uses: softprops/action-gh-release@v2
-        with:
-          files: vettryx-wp-core.zip
-          tag_name: "v${{ env.PLUGIN_VERSION }}"
-          name: "VETTRYX WP Core - v${{ env.PLUGIN_VERSION }}"
-
-      - name: Publica a Release na VETTRYX Hub
-        if: env.VETTRYX_HUB_URL != '' && env.VETTRYX_CI_PUBLISH_TOKEN != ''
-        env:
-          VETTRYX_HUB_URL: ${{ secrets.VETTRYX_HUB_URL }}
-          VETTRYX_CI_PUBLISH_TOKEN: ${{ secrets.VETTRYX_CI_PUBLISH_TOKEN }}
-        run: |
-          curl -f -sS -X POST "${VETTRYX_HUB_URL%/}/api/v1/releases/publish/" \
-            -H "Authorization: Bearer ${VETTRYX_CI_PUBLISH_TOKEN}" \
-            -F "module_slug=vettryx-wp-core" \
-            -F "version=${PLUGIN_VERSION}" \
-            -F "channel=stable" \
-            -F "min_platform_version=${MIN_WP_VERSION}" \
-            -F "changelog=${RELEASE_NOTES}" \
-            -F "overwrite=true" \
-            -F "package_file=@vettryx-wp-core.zip"
