@@ -4,6 +4,25 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.3] - 2026-12-16
+
+### Segurança
+
+- Reforçadas as proteções em `modules/architect` com nonces e verificações de permissão em `includes/meta-boxes.php` e sanitização de entradas nesse arquivo e em `includes/admin-interface.php`.
+
+### CI/CD e empacotamento
+
+- Automatizadas as verificações de sintaxe com `php -l` no PHP 8.2 e de Markdown com `markdownlint-cli2`.
+- O empacotamento seleciona apenas arquivos de produção e verifica o `.zip` para excluir `vendor/`, `.git` e código Python/Django.
+- Configurada a fila de execução com `concurrency` em `build-release.yml` para evitar builds simultâneos.
+- Criados o molde central `tools/templates/module-ci.yml` e o sincronizador `tools/sync-module-ci.ps1`. Os 10 módulos adotaram `.github/workflows/ci.yml` em substituição a `notify-core.yml`.
+
+### Padronização dos módulos
+
+- Padronizados os cabeçalhos `Requires at least: 6.4`, `Requires PHP: 8.2` e `Text Domain` nos 10 módulos.
+- Adicionados `CHANGELOG.md`, `AGENTS.md`, `.markdownlint.json` e `.markdownlint-cli2.jsonc` aos 10 módulos.
+- Ajustada a formatação Markdown em `modules/cookie-manager/README.md`.
+
 ## [3.3.2] - 2026-12-15
 
 ### Corrigido
