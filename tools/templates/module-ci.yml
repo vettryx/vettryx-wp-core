@@ -1,0 +1,137 @@
+name: CI - __MODULE_SLUG__
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.php'
+      - '**/*.css'
+      - '**/*.js'
+      - '**/*.md'
+      - '.markdownlint*'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    paths:
+      - '**/*.php'
+      - '**/*.css'
+      - '**/*.js'
+      - '**/*.md'
+      - '.markdownlint*'
+      - '.github/workflows/ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      should_notify: ${{ steps.changes.outputs.should_notify }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide se deve notificar o Core
+        id: changes
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          notify=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            notify=true
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] ||
+               ! git diff --name-only -z --no-renames "$BEFORE" "$SHA" > "$RUNNER_TEMP/changes"; then
+              notify=true
+            else
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  *.md|.markdownlint*|.github/workflows/ci.yml) continue ;;
+                  *) notify=true; break ;;
+                esac
+              done < "$RUNNER_TEMP/changes"
+            fi
+          fi
+          echo "should_notify=$notify" >> "$GITHUB_OUTPUT"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+
+      - name: Valida sintaxe PHP
+        shell: bash
+        run: |
+          find . \( -name .git -o -name vendor \) -prune -o -type f -name '*.php' -print0 |
+            xargs -0 -r -n1 php -l
+
+      - name: Valida cabeçalhos do plugin
+        shell: python
+        run: |
+          import re
+          from pathlib import Path
+
+          plugin = Path("__PLUGIN_FILE__")
+          if not plugin.is_file():
+              raise SystemExit(f"::error::Arquivo ausente: {plugin}")
+          with plugin.open("rb") as source:
+              header = source.read(8192).decode("utf-8-sig", errors="replace")
+
+          def field(name):
+              match = re.search(r"^[ \t/*#]*" + re.escape(name) + r":[ \t]*(.*)$", header, re.I | re.M)
+              return re.split(r"\*/|\?>", match[1])[0].strip() if match else ""
+
+          if not field("Plugin Name"):
+              raise SystemExit("::error::Plugin Name ausente")
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", field("Version")):
+              raise SystemExit("::error::Version ausente ou inválida. Use X.Y.Z")
+          for name in ("Requires at least", "Requires PHP", "Author", "Text Domain", "Vettryx Icon"):
+              if not field(name):
+                  print(f"::warning::{name} ausente")
+
+      - name: Bloqueia referências legadas
+        shell: bash
+        run: |
+          if grep -riEl --include='*.php' --exclude-dir=.git 'plugin-update-checker|PucFactory|api\.vettryx\.com\.br' .; then
+            echo "::error::Referência legada em PHP"
+            exit 1
+          else
+            status=$?
+            [[ "$status" == 1 ]] || exit "$status"
+          fi
+
+      - name: Valida Markdown
+        run: |
+          if [[ -f .markdownlint.json ]]; then
+            npx --yes markdownlint-cli2 "**/*.md"
+          else
+            echo "::warning::.markdownlint.json ausente"
+          fi
+
+  notify-core:
+    needs: validate
+    runs-on: ubuntu-latest
+    if: needs.validate.outputs.should_notify == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    steps:
+      - name: Verifica disponibilidade do token
+        id: token
+        env:
+          CORE_REPO_PAT: ${{ secrets.CORE_REPO_PAT }}
+        run: |
+          if [[ -n "$CORE_REPO_PAT" ]]; then
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: peter-evans/repository-dispatch@v3
+        if: steps.token.outputs.has_token == 'true'
+        with:
+          token: ${{ secrets.CORE_REPO_PAT }}
+          repository: vettryx/vettryx-wp-core
+          event-type: update-modules
