@@ -3,7 +3,7 @@
  * Plugin Name:       VETTRYX WP Core
  * Plugin URI:        https://github.com/vettryx/vettryx-wp-core
  * Description:       Plugin principal da VETTRYX Tech para gerenciar os módulos contratados e garantir a conformidade com a LGPD/GDPR, além de facilitar a manutenção e atualização dos plugins internos.
- * Version:           3.3.3
+ * Version:           3.3.4
  * Requires at least: 6.4
  * Requires PHP:      8.2
  * Author:            VETTRYX Tech
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Constantes fundamentais do plugin
 if ( ! defined( 'VETTRYX_WP_CORE_VERSION' ) ) {
-    define( 'VETTRYX_WP_CORE_VERSION', '3.3.3' );
+    define( 'VETTRYX_WP_CORE_VERSION', '3.3.4' );
 }
 
 if ( ! defined( 'VETTRYX_WP_CORE_FILE' ) ) {

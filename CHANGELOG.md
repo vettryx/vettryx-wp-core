@@ -4,6 +4,13 @@ Todas as mudanças notáveis neste projeto serão documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.4] - 2026-12-16
+
+### Corrigido
+
+- Corrige o parâmetro da consulta OTA em includes/class-hub-updater.php (module_slug -> module) para compatibilidade com GET /api/v1/releases/check/ na VETTRYX Hub (evitando HTTP 400).
+- Corrige o cabeçalho Accept no download OTA autenticado (application/zip -> */*) em includes/class-hub-updater.php para compatibilidade com GET /api/v1/releases/<id>/download/ na VETTRYX Hub (evitando HTTP 406).
+
 ## [3.3.3] - 2026-12-16
 
 ### Segurança

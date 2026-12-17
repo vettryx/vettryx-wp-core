@@ -169,7 +169,7 @@ class Vettryx_Hub_Updater {
         $hub_url = untrailingslashit( $this->license_sync->get_hub_url() );
         $url     = add_query_arg(
             [
-                'module_slug'     => $slug,
+                'module'          => $slug,
                 'current_version' => $plugin['version'],
                 'channel'         => $plugin['channel'],
             ],
@@ -421,7 +421,7 @@ class Vettryx_Hub_Updater {
                 'sslverify' => true,
                 'headers'   => [
                     'Authorization' => 'Bearer ' . $license_key,
-                    'Accept'        => 'application/zip',
+                    'Accept'        => '*/*',
                     'User-Agent'    => $this->license_sync->get_user_agent(),
                 ],
             ]
