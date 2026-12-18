@@ -194,6 +194,7 @@ jobs:
               return dict(re.findall(r"(?m)^[ \t/*#]*([A-Za-z ]+):[ \t]*(.+?)[ \t]*$", header))
 
           core = headers(Path("vettryx-wp-core.php"))
+          core["Version"] = core["Version"].lstrip("vV")
           stack = {
               "language": f"PHP >= {core['Requires PHP']}" if core.get("Requires PHP") else "PHP",
               "framework": f"WordPress >= {core['Requires at least']}" if core.get("Requires at least") else "WordPress",
@@ -207,14 +208,31 @@ jobs:
           modules = configparser.ConfigParser(interpolation=None)
           modules.read(".gitmodules", encoding="utf-8")
           dependencies = []
+          module_payloads = []
           for section in modules.sections():
               folder = Path(modules[section]["path"])
               if folder.parent == Path("modules"):
                   for php in sorted(folder.glob("*.php")):
-                      plugin = headers(php)
-                      if plugin.get("Plugin Name") and plugin.get("Version"):
-                          name, version = plugin["Plugin Name"], plugin["Version"]
-                          break
+                      try:
+                          plugin = headers(php)
+                      except OSError:
+                          print(f"::warning::Falha ao ler {php}.")
+                          continue
+                      version = plugin.get("Version", "").lstrip("vV")
+                      if not (plugin.get("Plugin Name") and version and plugin.get("Requires PHP") and plugin.get("Requires at least")):
+                          continue
+                      name = plugin["Plugin Name"]
+                      module_payloads.append({
+                          "module_slug": f"vettryx-wp-{folder.name}",
+                          "declared_version": version,
+                          "depends_on": ["vettryx-wp-core"],
+                          "tech_stack": {
+                              "language": f"PHP >= {plugin['Requires PHP']}",
+                              "framework": f"WordPress >= {plugin['Requires at least']}",
+                              "summary": f"{name} é submódulo do vettryx-wp-core v{core['Version']}.",
+                          },
+                      })
+                      break
                   else:
                       print(f"::warning::Cabeçalho de plugin ausente ou incompleto em {folder}.")
                       continue
@@ -234,19 +252,21 @@ jobs:
               f"Plugin núcleo WordPress v{core['Version']} com {len(dependencies)} submódulo(s) registrado(s) "
               "(updater: VETTRYX Hub Updater)."
           )
-          payload = {"module_slug": "vettryx-wp-core", "tech_stack": stack}
+          core_payload = {"module_slug": "vettryx-wp-core", "declared_version": core["Version"], "tech_stack": stack}
           if dependencies:
-              payload["dependencies_health"] = dependencies
-          request = Request(
-              f"{hub}/api/v1/modules/sync-metadata/",
-              method="POST",
-              data=json.dumps(payload).encode(),
-              headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": f"VETTRYX-WP-Core-CI/{core['Version']}"},
-          )
-          try:
-              with urlopen(request, timeout=15) as response:
-                  print(f"Metadados enviados à Hub (HTTP {response.status}).")
-          except HTTPError as error:
-              print(f"::warning::A Hub recusou os metadados (HTTP {error.code}).")
-          except (OSError, HTTPException) as error:
-              print(f"::warning::Falha de comunicação com a Hub ({type(error).__name__}).")
+              core_payload["dependencies_health"] = dependencies
+          for payload in [core_payload, *module_payloads]:
+              slug = payload["module_slug"]
+              try:
+                  request = Request(
+                      f"{hub}/api/v1/modules/sync-metadata/",
+                      method="POST",
+                      data=json.dumps(payload).encode(),
+                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": f"VETTRYX-WP-Core-CI/{core['Version']}"},
+                  )
+                  with urlopen(request, timeout=15) as response:
+                      print(f"Metadados de {slug} enviados à Hub (HTTP {response.status}).")
+              except HTTPError as error:
+                  print(f"::warning::{slug}: A Hub recusou os metadados (HTTP {error.code}).")
+              except (OSError, HTTPException, ValueError) as error:
+                  print(f"::warning::{slug}: Falha de comunicação com a Hub ({type(error).__name__}).")
